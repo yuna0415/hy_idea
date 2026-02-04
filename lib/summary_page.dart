@@ -34,13 +34,25 @@ class _SummaryPageState extends State<SummaryPage> {
   String? _activePanel = 'AI';
 
   static const String _initialMarkdown = r'''
-# 📌 AI 분석 샘플 문서 
+# 📌 공공성 R&D 경제성 평가
 &nbsp;
-## 이 문서는 에디터의 초기 데이터 샘플입니다.
-머신러닝(ML)이란 컴퓨터가 학습하는 기술을 의미하며, CAMP 플랫폼을 통해 더 쉽게 분석할 수 있습니다.
+## [1] 공공사업 개요
+공공사업은 정부 및 지방자치단체가 주도하며, 국민의 복지 향상을 목적으로 합니다.
 
-1. 우측 AI 봇에게 질문해 보세요.
-2. 상단 헤더의 버튼을 눌러 요약본을 확인하세요.
+### 1. 공공사업의 구분
+| 관점 | 공공사업 예시 |
+| :--- | :--- |
+| **정부** | 고속도로, 국도 |
+| **지방자치단체** | 공해방지, 지방도로, 공원 |
+
+---
+
+### 2. 경제성 평가의 주요 차이점
+기업 투자와 달리 정부사업은 다음과 같은 특수성이 있습니다.
+1. **정량화의 한계**: 국민 복지와 직결되어 수익(편익)을 수치화하기 힘듦
+2. **범위의 불확실성**: 편익 수혜 대상과 범위를 결정하기 어려움
+3. **사회적 할인율**: 공공사업의 특성상 최저요구보수율 결정이 복잡함
+
 ''';
 
   static const String _translatedMarkdown = r'''
@@ -308,7 +320,7 @@ Machine Learning (ML) refers to a field of AI where computers learn from data to
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        Text("Q: ${_messages[index]['question']}", style: const TextStyle(fontWeight: FontWeight.bold, color: Colors.blue)),
+                        Container(child: Text("Q: ${_messages[index]['question']}", style: const TextStyle(fontWeight: FontWeight.bold, color: Colors.blue))),
                         const SizedBox(height: 5),
                         Text("A: ${_messages[index]['answer']}", style: TextStyle(color: isWait ? Colors.grey : Colors.black87)),
                       ],

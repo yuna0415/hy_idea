@@ -62,8 +62,8 @@ class _SubjectPageState extends State<SubjectPage> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: const Color(0xFFF8F9FA),
       appBar: AppBar(
+          backgroundColor: Colors.white,
           elevation: 0,
           titleSpacing: 24,
           title: Text(widget.subjectName,
