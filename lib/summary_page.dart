@@ -1,5 +1,7 @@
 import 'package:appflowy_editor/appflowy_editor.dart';
 import 'package:flutter/material.dart';
+import 'package:printing/printing.dart';
+import 'package:flutter/services.dart';
 
 void main() {
   runApp(const MaterialApp(
@@ -17,6 +19,15 @@ class SummaryPage extends StatefulWidget {
 }
 
 class _SummaryPageState extends State<SummaryPage> {
+  Uint8List? _pdfBytes;
+
+
+  Future<void> _loadPdfFromAssets() async {
+    final data = await rootBundle.load('assets/file.pdf');
+    setState(() {
+      _pdfBytes = data.buffer.asUint8List();
+    });
+  }
   final List<Map<String, String>> _messages = [];
   late EditorState _editorState;
   final TextEditingController _chatController = TextEditingController();
@@ -48,6 +59,7 @@ Machine Learning (ML) refers to a field of AI where computers learn from data to
     _editorState = EditorState(
       document: markdownToDocument(_initialMarkdown),
     );
+    _loadPdfFromAssets(); // 앱 시작 시 바로 로드
   }
 
   // 에디터 내용을 변경하는 함수 (이제 번역 적용 시에만 명시적으로 호출됨)
@@ -206,7 +218,25 @@ Machine Learning (ML) refers to a field of AI where computers learn from data to
   Widget _buildSelectedPanel() {
     switch (_activePanel) {
       case 'SUMMARY':
-        return _buildSidePanel(title: "원본 데이터 정보", icon: Icons.description, iconColor: Colors.purple, child: const Text("이 패널은 현재 문서의 메타데이터를 표시합니다."));
+        return _buildSidePanel(title: "원본 데이터 정보", icon: Icons.description, iconColor: Colors.purple,
+            child: Container(
+                color: Colors.white,
+                margin: EdgeInsets.all(0),
+                padding: EdgeInsets.all(0),
+                child: _pdfBytes == null
+                    ? const Center(child: CircularProgressIndicator()) // 로딩 중 표시
+                    : PdfPreview(
+                  build: (format) => _pdfBytes!,
+                    pdfPreviewPageDecoration: BoxDecoration(
+                      borderRadius: BorderRadius.circular(10),
+                      color: Colors.white,
+                    ),
+
+                  useActions: false,
+                  canDebug: false,
+                  canChangeOrientation: false,
+)
+            ),);
       case 'KEYWORD':
         return _buildSidePanel(title: "핵심 키워드", icon: Icons.vpn_key, iconColor: Colors.orange, child: const Text("#Flutter #AI #CAMP"));
       case 'TRANS':

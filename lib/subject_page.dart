@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'summary_page.dart';
 import 'package:file_picker/file_picker.dart';
+import 'file_page.dart';
 
 class SubjectPage extends StatefulWidget {
   final String subjectName;
@@ -63,7 +64,6 @@ class _SubjectPageState extends State<SubjectPage> {
     return Scaffold(
       backgroundColor: const Color(0xFFF8F9FA),
       appBar: AppBar(
-          backgroundColor: Colors.white,
           elevation: 0,
           titleSpacing: 24,
           title: Text(widget.subjectName,
@@ -336,22 +336,27 @@ class _SubjectPageState extends State<SubjectPage> {
   Widget _pdfCard(int index, String name, String date) {
     bool isSelected = _selectedIndices.contains(index);
     bool isUsed = _allUsedIndices.contains(index);
-    return Container(
-      margin: const EdgeInsets.only(bottom: 12),
-      padding: const EdgeInsets.all(16),
-      decoration: BoxDecoration(color: isUsed ? Colors.grey.shade50 : Colors.white, borderRadius: BorderRadius.circular(12), border: Border.all(color: isSelected ? Colors.blue : Colors.grey.shade100)),
-      child: Row(
-        children: [
-          if (_filteringSummaryIndex == null)
-            GestureDetector(
-              onTap: isUsed ? null : () { setState(() { isSelected ? _selectedIndices.remove(index) : _selectedIndices.add(index); }); },
-              child: Icon(isUsed ? Icons.check_circle : (isSelected ? Icons.check_circle : Icons.radio_button_off), color: isUsed ? Colors.green.shade200 : (isSelected ? Colors.blue : Colors.grey), size: 20),
-            ),
-          const SizedBox(width: 12),
-          const Icon(Icons.picture_as_pdf, color: Colors.redAccent, size: 28),
-          const SizedBox(width: 12),
-          Column(crossAxisAlignment: CrossAxisAlignment.start, children: [Text(name, style: TextStyle(fontWeight: FontWeight.w600, color: isUsed ? Colors.grey : Colors.black)), Text(date, style: const TextStyle(color: Colors.grey, fontSize: 12))]),
-        ],
+    return GestureDetector(
+      onTap: (){
+        Navigator.push(context, MaterialPageRoute(builder: (context) => FilePage()));
+      },
+      child: Container(
+        margin: const EdgeInsets.only(bottom: 12),
+        padding: const EdgeInsets.all(16),
+        decoration: BoxDecoration(color: isUsed ? Colors.grey.shade50 : Colors.white, borderRadius: BorderRadius.circular(12), border: Border.all(color: isSelected ? Colors.blue : Colors.grey.shade100)),
+        child: Row(
+          children: [
+            if (_filteringSummaryIndex == null)
+              GestureDetector(
+                onTap: isUsed ? null : () { setState(() { isSelected ? _selectedIndices.remove(index) : _selectedIndices.add(index); }); },
+                child: Icon(isUsed ? Icons.check_circle : (isSelected ? Icons.check_circle : Icons.radio_button_off), color: isUsed ? Colors.green.shade200 : (isSelected ? Colors.blue : Colors.grey), size: 20),
+              ),
+            const SizedBox(width: 12),
+            const Icon(Icons.picture_as_pdf, color: Colors.redAccent, size: 28),
+            const SizedBox(width: 12),
+            Column(crossAxisAlignment: CrossAxisAlignment.start, children: [Text(name, style: TextStyle(fontWeight: FontWeight.w600, color: isUsed ? Colors.grey : Colors.black)), Text(date, style: const TextStyle(color: Colors.grey, fontSize: 12))]),
+          ],
+        ),
       ),
     );
   }

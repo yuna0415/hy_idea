@@ -11,8 +11,14 @@ class MyApp extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return MaterialApp(
+
       debugShowCheckedModeBanner: false,
-      theme: ThemeData(scaffoldBackgroundColor: const Color(0xFFF8F9FA)),
+      theme: ThemeData(
+          useMaterial3: true,
+        colorScheme: ColorScheme.fromSeed(
+          seedColor: Color(0xFF003C71), // 여기에 원하는 색상 하나만 넣으세요!
+        ),
+      ),
       home: const DashboardScreen(),
     );
   }
