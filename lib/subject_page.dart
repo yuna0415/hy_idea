@@ -117,7 +117,7 @@ class _SubjectPageState extends State<SubjectPage> {
                 sub: data['sub'],
                 isFiltering: _filteringSummaryIndex == index,
                 onCardTap: () {
-                  Navigator.push(context, MaterialPageRoute(builder: (context) => SummaryPage(title: data['title'])));
+                  Navigator.push(context, MaterialPageRoute(builder: (context) => SummaryPage(title: widget.subjectName,)));
                 },
                 onIconTap: () {
                   setState(() {
