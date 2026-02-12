@@ -39,9 +39,10 @@ class _FilePageState extends State<FilePage> {
             child: _pdfBytes == null
             ? const Center(child: CircularProgressIndicator()) // 로딩 중 표시
             : PdfPreview(
-          build: (format) => _pdfBytes!,)
+                build: (format) => _pdfBytes!,
+              )
         ),
       ),
-    );;
+    );
   }
 }

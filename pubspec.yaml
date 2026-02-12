@@ -37,6 +37,9 @@ dependencies:
   file_picker: ^10.3.10
   appflowy_editor: ^6.2.0
   printing: ^5.14.2
+  flutter_riverpod: ^2.6.1
+  url_launcher: ^6.3.1
+  http: ^1.2.2
 
 dev_dependencies:
   flutter_test:
