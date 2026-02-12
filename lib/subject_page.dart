@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:out_ai_dea/colors.dart'; // 사용자 환경에 맞는 색상 파일
 import 'summary_page.dart';
 import 'package:file_picker/file_picker.dart';
 import 'file_page.dart';
@@ -16,24 +17,37 @@ class _SubjectPageState extends State<SubjectPage> {
   final Set<int> _allUsedIndices = {};
   int? _filteringSummaryIndex;
 
+  // 로딩 상태 관리를 위한 변수
+  bool _isGenerating = false;
+
   // 원본 PDF 데이터
   final List<Map<String, String>> _pdfFiles = [
-    {"name": "13주차_수송문제.pdf", "date": "2025-03-02"},
-    {"name": "14주차_할당문제.pdf", "date": "2025-03-09"},
-    {"name": "3주차_딥러닝.pdf", "date": "2025-03-16"},
+    {"name": "Lean Startup.pdf", "date": "2025-09-02"},
+    {"name": "How to use AI.pdf", "date": "2025-09-14"},
+    {"name": "How to make MVP.pdf", "date": "2025-09-19"},
   ];
 
   // 정리본 데이터
   final List<Map<String, dynamic>> _summaryFiles = [
     {
-      "title": "AI 기초 및 머신러닝 정리",
-      "date": "2025-03-10",
+      "title": "The Strategic Lean Startup Framework",
+      "date": "2025-09-03",
       "sub": "소스 파일 1개",
       "includedIndices": [0]
     },
+    {
+      "title": "AI Basic",
+      "date": "2025-09-07",
+      "sub": "소스 파일 1개",
+      "includedIndices": [1]
+    },
+    {"title": "MVP",
+      "date": "2025-09-10",
+      "sub": "소스 파일 1개",
+      "includedIndices": [2]
+    },
   ];
 
-  // 팝업에서 임시로 선택한 파일들을 담을 리스트
   List<PlatformFile> _tempPickedFiles = [];
 
   @override
@@ -44,7 +58,6 @@ class _SubjectPageState extends State<SubjectPage> {
     }
   }
 
-  // 파일 선택 함수 (팝업의 상태를 변경할 수 있도록 setPopupState를 인자로 받음)
   Future<void> _pickFiles(StateSetter setPopupState) async {
     FilePickerResult? result = await FilePicker.platform.pickFiles(
       allowMultiple: true,
@@ -52,7 +65,6 @@ class _SubjectPageState extends State<SubjectPage> {
     );
 
     if (result != null) {
-      // 팝업 내부의 리스트를 새로고침
       setPopupState(() {
         _tempPickedFiles.addAll(result.files);
       });
@@ -63,21 +75,21 @@ class _SubjectPageState extends State<SubjectPage> {
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(
-          backgroundColor: Colors.white,
+          backgroundColor: HanyangColor.blue,
           elevation: 0,
           titleSpacing: 24,
           title: Text(widget.subjectName,
-              style: const TextStyle(color: Colors.black, fontWeight: FontWeight.bold, fontSize: 22)),
+              style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 22)),
           actions: [
             if (_filteringSummaryIndex != null)
               TextButton.icon(
                 onPressed: () => setState(() => _filteringSummaryIndex = null),
-                icon: const Icon(Icons.refresh),
-                label: const Text("전체 보기"),
+                icon: const Icon(Icons.refresh, color: Colors.white),
+                label: const Text("전체 보기", style: TextStyle(color: Colors.white)),
               ),
             IconButton(
                 onPressed: () => Navigator.pop(context),
-                icon: const Icon(Icons.home, color: Colors.black54))
+                icon: const Icon(Icons.home, color: Colors.white))
           ]),
       body: Row(
         children: [
@@ -177,7 +189,7 @@ class _SubjectPageState extends State<SubjectPage> {
     );
   }
 
-  // --- 섹션 헤더 (파일 업로드 - 대형 팝업 적용) ---
+  // --- 섹션 헤더 (파일 업로드) ---
   Widget _sectionHeader2(String title, String btnText, Color btnColor, IconData icon) {
     return Row(
       mainAxisAlignment: MainAxisAlignment.spaceBetween,
@@ -185,7 +197,7 @@ class _SubjectPageState extends State<SubjectPage> {
         Text(title, style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
         ElevatedButton.icon(
           onPressed: () {
-            _tempPickedFiles.clear(); // 팝업 열 때 임시 리스트 초기화
+            _tempPickedFiles.clear();
             showDialog(
               context: context,
               builder: (context) {
@@ -282,35 +294,79 @@ class _SubjectPageState extends State<SubjectPage> {
     );
   }
 
-  // --- 기존 위젯들 (사이드바, 카드 등) ---
+  // --- [핵심 수정] 정리본 생성 다이얼로그 (3초 로딩 포함) ---
   void _showGenerateDialog() {
     showDialog(
       context: context,
-      builder: (context) => AlertDialog(
-        title: const Text('정리본 생성'),
-        content: Text('${_selectedIndices.length}개의 파일로 생성합니다.'),
-        actions: [
-          TextButton(onPressed: () => Navigator.pop(context), child: const Text('취소')),
-          TextButton(
-            onPressed: () {
-              setState(() {
-                List<int> currentSelection = _selectedIndices.toList();
-                _summaryFiles.insert(0, {
-                  "title": "${widget.subjectName} 정리본 #${_summaryFiles.length + 1}",
-                  "date": "2025-03-20",
-                  "sub": "소스 파일 ${currentSelection.length}개",
-                  "includedIndices": currentSelection,
-                });
-                _allUsedIndices.addAll(_selectedIndices);
-                _selectedIndices.clear();
-              });
-              Navigator.pop(context);
-            },
-            child: const Text('확인'),
-          ),
-        ],
+      barrierDismissible: false, // 로딩 중 창이 닫히지 않게 설정
+      builder: (context) => StatefulBuilder(
+        builder: (context, setDialogState) {
+          return AlertDialog(
+            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(15)),
+            contentPadding: const EdgeInsets.all(24),
+            content: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                if (!_isGenerating) ...[
+                  const Icon(Icons.auto_awesome, color: Colors.blue, size: 48),
+                  const SizedBox(height: 16),
+                  const Text('AI 정리본 생성', style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold)),
+                  const SizedBox(height: 12),
+                  Text('${_selectedIndices.length}개의 파일을 분석하여\n새로운 정리본을 생성하시겠습니까?', textAlign: TextAlign.center),
+                  const SizedBox(height: 24),
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.end,
+                    children: [
+                      TextButton(onPressed: () => Navigator.pop(context), child: const Text('취소')),
+                      const SizedBox(width: 8),
+                      ElevatedButton(
+                        onPressed: () async {
+                          // 로딩 상태 시작
+                          setDialogState(() => _isGenerating = true);
+
+                          // 인위적인 3초 대기
+                          await Future.delayed(const Duration(seconds: 3));
+
+                          if (mounted) {
+                            setState(() {
+                              List<int> currentSelection = _selectedIndices.toList();
+                              _summaryFiles.insert(0, {
+                                "title": "Business Model",
+                                "date": "2025-09-15",
+                                "sub": "소스 파일 ${currentSelection.length}개",
+                                "includedIndices": currentSelection,
+                              });
+                              _allUsedIndices.addAll(_selectedIndices);
+                              _selectedIndices.clear();
+                              _isGenerating = false;
+                            });
+                            Navigator.pop(context); // 팝업 닫기
+                          }
+                        },
+                        style: ElevatedButton.styleFrom(backgroundColor: Colors.blue),
+                        child: const Text('생성 시작', style: TextStyle(color: Colors.white)),
+                      ),
+                    ],
+                  ),
+                ] else ...[
+                  // --- 로딩 중 UI ---
+                  const SizedBox(height: 20),
+                  const CircularProgressIndicator(strokeWidth: 3),
+                  const SizedBox(height: 24),
+                  const Text('AI가 내용을 요약 중입니다...', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16)),
+                  const SizedBox(height: 8),
+                  const Text('잠시만 기다려 주세요.', style: TextStyle(color: Colors.grey, fontSize: 14)),
+                  const SizedBox(height: 20),
+                ],
+              ],
+            ),
+          );
+        },
       ),
-    );
+    ).then((_) {
+      // 팝업이 닫힐 때 로딩 상태 변수 초기화
+      _isGenerating = false;
+    });
   }
 
   Widget _contentCard({required String title, required String date, required String sub, required bool isFiltering, required VoidCallback onCardTap, required VoidCallback onIconTap}) {
@@ -338,7 +394,7 @@ class _SubjectPageState extends State<SubjectPage> {
     bool isUsed = _allUsedIndices.contains(index);
     return GestureDetector(
       onTap: (){
-        Navigator.push(context, MaterialPageRoute(builder: (context) => FilePage()));
+        Navigator.push(context, MaterialPageRoute(builder: (context) => const FilePage()));
       },
       child: Container(
         margin: const EdgeInsets.only(bottom: 12),
@@ -362,7 +418,7 @@ class _SubjectPageState extends State<SubjectPage> {
   }
 
   Widget _buildSidebar() {
-    return Container(width: 240, decoration: BoxDecoration(color: Colors.white, border: Border(right: BorderSide(color: Colors.grey.shade200))), child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [const Padding(padding: EdgeInsets.all(20.0), child: Text("2025-1학기", style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold))), _sidebarItem("선형계획법", Colors.blue, isSelected: true), _sidebarItem("데이터구조론", Colors.green), _sidebarItem("공업경제학", Colors.orange)]));
+    return Container(width: 240, decoration: BoxDecoration(color: Colors.white, border: Border(right: BorderSide(color: Colors.grey.shade200))), child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [const Padding(padding: EdgeInsets.all(20.0), child: Text("2025-2학기", style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold))), _sidebarItem("HY AI-DEA", Colors.blue, isSelected: true), _sidebarItem("데이터구조론", Colors.green), _sidebarItem("공업경제학", Colors.orange)]));
   }
 
   Widget _sidebarItem(String title, Color color, {bool isSelected = false}) {

@@ -1,5 +1,7 @@
+import 'dart:convert';
 import 'package:appflowy_editor/appflowy_editor.dart';
 import 'package:flutter/material.dart';
+import 'package:out_ai_dea/colors.dart';
 import 'package:printing/printing.dart';
 import 'package:flutter/services.dart';
 
@@ -20,68 +22,92 @@ class SummaryPage extends StatefulWidget {
 
 class _SummaryPageState extends State<SummaryPage> {
   Uint8List? _pdfBytes;
-
-
-  Future<void> _loadPdfFromAssets() async {
-    final data = await rootBundle.load('assets/file.pdf');
-    setState(() {
-      _pdfBytes = data.buffer.asUint8List();
-    });
-  }
-  final List<Map<String, String>> _messages = [];
   late EditorState _editorState;
   final TextEditingController _chatController = TextEditingController();
+
+  // --- 상태 관리 변수 ---
   String? _activePanel = 'AI';
+  bool _isReadOnly = true;
+  final List<Map<String, String>> _messages = [];
 
-  static const String _initialMarkdown = r'''
-# 📌 공공성 R&D 경제성 평가
-&nbsp;
-## [1] 공공사업 개요
-공공사업은 정부 및 지방자치단체가 주도하며, 국민의 복지 향상을 목적으로 합니다.
+  // --- 가짜 데이터 (JSON/Map 구조로 변경) ---
+  static const Map<String, dynamic> _initialData = {
+    "title": "Section 01: The Lean Canvas Framework",
+    "content": "The Lean Canvas is an agile, one-page business plan framework designed for high-uncertainty environments. It deconstructs a business concept into nine actionable building blocks to prioritize problems, solutions, and unique value propositions over traditional planning."
+  };
 
-### 1. 공공사업의 구분
-| 관점 | 공공사업 예시 |
-| :--- | :--- |
-| **정부** | 고속도로, 국도 |
-| **지방자치단체** | 공해방지, 지방도로, 공원 |
-
----
-
-### 2. 경제성 평가의 주요 차이점
-기업 투자와 달리 정부사업은 다음과 같은 특수성이 있습니다.
-1. **정량화의 한계**: 국민 복지와 직결되어 수익(편익)을 수치화하기 힘듦
-2. **범위의 불확실성**: 편익 수혜 대상과 범위를 결정하기 어려움
-3. **사회적 할인율**: 공공사업의 특성상 최저요구보수율 결정이 복잡함
-
-''';
-
-  static const String _translatedMarkdown = r'''
-# 📌 AI Analysis Sample Document
-&nbsp;
-## This is a sample document for AI analysis.
-Machine Learning (ML) refers to a field of AI where computers learn from data to find patterns. It can be analyzed more easily through the CAMP platform.
-
-1. Try asking the AI bot on the right.
-2. Click the summary button in the top header.
-''';
+  static const Map<String, dynamic> _translatedData = {
+    "title": "Section 01: The Lean Canvas Framework",
+    "sections": [
+      {
+        "heading": "1. Problem & Solution Alignment",
+        "items": [
+          {
+            "en": "Structural Change: In the Lean Canvas, 'Key Partners' and 'Key Activities' are replaced with 'Problem' and 'Solution'.",
+            "ko": "구조적 변화: 린 캔버스에서는 '핵심 파트너'와 '핵심 활동'이 '문제'와 '해결책'으로 대체됩니다."
+          },
+          {
+            "en": "The Top 3 Problems: Startups must list the most critical 'hair on fire' problems.",
+            "ko": "상위 3가지 문제: 스타트업은 타겟 고객이 직면한 가장 시급한 문제들을 나열해야 합니다."
+          }
+        ]
+      },
+      {
+        "heading": "2. Unique Value & Unfair Advantage",
+        "items": [
+          {
+            "en": "Unique Value Proposition (UVP): This is a single, compelling message explaining why the product is different.",
+            "ko": "고유 가치 제안 (UVP): 제품이 왜 다른지 설명하는 하나의 설득력 있는 메시지입니다."
+          }
+        ]
+      }
+    ],
+    "keywords": ["#Lean Canvas", "#Startup", "#Market Reach"]
+  };
 
   @override
   void initState() {
     super.initState();
+    // JSON 데이터를 마크다운 형식으로 변환하여 에디터 초기화
     _editorState = EditorState(
-      document: markdownToDocument(_initialMarkdown),
+      document: markdownToDocument("# ${_initialData['title']}\n\n${_initialData['content']}"),
     );
-    _loadPdfFromAssets(); // 앱 시작 시 바로 로드
+    _loadPdfFromAssets();
   }
 
-  // 에디터 내용을 변경하는 함수 (이제 번역 적용 시에만 명시적으로 호출됨)
+  // JSON 데이터를 마크다운 문자열로 직렬화하는 헬퍼 함수
+  String _convertToMarkdown(Map<String, dynamic> data) {
+    StringBuffer sb = StringBuffer();
+    sb.writeln("# ${data['title']}");
+    if (data.containsKey('sections')) {
+      for (var section in data['sections']) {
+        sb.writeln("\n## ${section['heading']}");
+        for (var item in section['items']) {
+          sb.writeln("\n* ${item['en']}");
+          sb.writeln("  ${item['ko']}");
+        }
+      }
+    }
+    return sb.toString();
+  }
+
+  Future<void> _loadPdfFromAssets() async {
+    try {
+      final data = await rootBundle.load('assets/Lean.pdf');
+      setState(() {
+        _pdfBytes = data.buffer.asUint8List();
+      });
+    } catch (e) {
+      debugPrint("PDF 로드 실패: $e");
+    }
+  }
+
   void _updateEditorContent(String markdown) {
     setState(() {
       _editorState = EditorState(
         document: markdownToDocument(markdown),
       );
     });
-
     ScaffoldMessenger.of(context).showSnackBar(
       const SnackBar(content: Text("내용이 에디터에 적용되었습니다."), duration: Duration(seconds: 1)),
     );
@@ -101,18 +127,13 @@ Machine Learning (ML) refers to a field of AI where computers learn from data to
     setState(() {
       _messages.add({
         "question": userQuestion,
-        "answer": "시스템이 분석 중입니다... (5초만 기다려주세요)"
+        "answer": "시스템이 분석 중입니다..."
       });
     });
 
-    await Future.delayed(const Duration(seconds: 5));
+    await Future.delayed(const Duration(seconds: 1));
 
-    String aiAnswer = "죄송해요, 그 질문은 아직 학습 중이에요!";
-    if (userQuestion.contains("머신러닝")) {
-      aiAnswer = "머신러닝은 데이터를 통해 컴퓨터가 스스로 학습하여 패턴을 찾아내는 인공지능의 한 분야입니다.";
-    } else if (userQuestion.contains("CAMP")) {
-      aiAnswer = "CAMP는 효율적인 데이터 분석을 돕는 통합 플랫폼 기술입니다!";
-    }
+    String aiAnswer = "압도적 우위(Unfair Advantage)는 경쟁자가 쉽게 모방할 수 없는 독점적 자산을 의미합니다.";
 
     if (mounted) {
       setState(() {
@@ -126,11 +147,11 @@ Machine Learning (ML) refers to a field of AI where computers learn from data to
     return Scaffold(
       backgroundColor: const Color(0xFFF5F7FA),
       appBar: AppBar(
-        backgroundColor: Colors.blue,
+        backgroundColor: HanyangColor.blue,
         elevation: 0,
-        title: Text(
-          widget.title,
-          style: const TextStyle(color: Colors.white, fontSize: 18, fontWeight: FontWeight.bold),
+        title: const Text(
+          'The Strategic Lean Startup Framework',
+          style: TextStyle(color: Colors.white, fontSize: 18),
         ),
       ),
       body: Column(
@@ -166,33 +187,60 @@ Machine Learning (ML) refers to a field of AI where computers learn from data to
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
       decoration: const BoxDecoration(
-
         border: Border(bottom: BorderSide(color: Color(0xFFEEEEEE), width: 1)),
       ),
       child: Row(
         children: [
+          _buildEditToggleButton(),
+          const SizedBox(width: 15),
+          const VerticalDivider(width: 1, thickness: 1, indent: 5, endIndent: 5),
+          const SizedBox(width: 15),
           IconButton(
             icon: const Icon(Icons.undo),
-            onPressed: () {
-              _editorState.undoManager.undo();
-            },
+            onPressed: _isReadOnly ? null : () => _editorState.undoManager.undo(),
           ),
-
-// Redo 버튼
           IconButton(
             icon: const Icon(Icons.redo),
-            onPressed: () {
-              _editorState.undoManager.redo();
-            },
+            onPressed: _isReadOnly ? null : () => _editorState.undoManager.redo(),
           ),
-          SizedBox(width: 10,),
+          const SizedBox(width: 10),
           _buildHeaderButton("키워드 보기", Icons.vpn_key, 'KEYWORD'),
           _buildHeaderButton("번역하기", Icons.translate, 'TRANS'),
           _buildHeaderButton("AI 봇", Icons.bolt, 'AI'),
           const Spacer(),
           _buildHeaderButton("원본 보기", Icons.description, 'SUMMARY'),
-
         ],
+      ),
+    );
+  }
+
+  Widget _buildEditToggleButton() {
+    return InkWell(
+      onTap: () => setState(() => _isReadOnly = !_isReadOnly),
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+        decoration: BoxDecoration(
+          color: _isReadOnly ? Colors.white : Colors.orange,
+          borderRadius: BorderRadius.circular(8),
+          border: Border.all(color: _isReadOnly ? HanyangColor.silver : HanyangColor.orange),
+        ),
+        child: Row(
+          children: [
+            Icon(
+              _isReadOnly ? Icons.edit_note : Icons.check_circle_outline,
+              size: 20,
+              color: _isReadOnly ? Colors.black : Colors.white,
+            ),
+            const SizedBox(width: 8),
+            Text(
+              _isReadOnly ? "편집 시작" : "편집 완료",
+              style: TextStyle(
+                color: _isReadOnly ? Colors.black: Colors.white,
+                fontWeight: FontWeight.bold,
+              ),
+            ),
+          ],
+        ),
       ),
     );
   }
@@ -202,10 +250,7 @@ Machine Learning (ML) refers to a field of AI where computers learn from data to
     return Padding(
       padding: const EdgeInsets.only(right: 10),
       child: InkWell(
-        onTap: () {
-          _toggleSidePanel(panelId);
-          // [수정] 여기서 에디터 내용을 바꾸는 로직(_updateEditorContent)을 삭제했습니다.
-        },
+        onTap: () => _toggleSidePanel(panelId),
         borderRadius: BorderRadius.circular(10),
         child: AnimatedContainer(
           duration: const Duration(milliseconds: 200),
@@ -217,9 +262,9 @@ Machine Learning (ML) refers to a field of AI where computers learn from data to
           ),
           child: Row(
             children: [
-              Icon(icon, size: 16, color: isSelected ? Colors.white : Colors.black54),
+              Icon(icon, size: 16, color: isSelected ? Colors.white : Colors.black),
               const SizedBox(width: 8),
-              Text(text, style: TextStyle(color: isSelected ? Colors.white : Colors.black87, fontSize: 13, fontWeight: FontWeight.bold)),
+              Text(text, style: TextStyle(color: isSelected ? Colors.white : Colors.black, fontSize: 13, fontWeight: FontWeight.bold)),
             ],
           ),
         ),
@@ -227,68 +272,9 @@ Machine Learning (ML) refers to a field of AI where computers learn from data to
     );
   }
 
-  Widget _buildSelectedPanel() {
-    switch (_activePanel) {
-      case 'SUMMARY':
-        return _buildSidePanel(title: "원본 데이터 정보", icon: Icons.description, iconColor: Colors.purple,
-            child: Container(
-                color: Colors.white,
-                margin: EdgeInsets.all(0),
-                padding: EdgeInsets.all(0),
-                child: _pdfBytes == null
-                    ? const Center(child: CircularProgressIndicator()) // 로딩 중 표시
-                    : PdfPreview(
-                  build: (format) => _pdfBytes!,
-                    pdfPreviewPageDecoration: BoxDecoration(
-                      borderRadius: BorderRadius.circular(10),
-                      color: Colors.white,
-                    ),
-
-                  useActions: false,
-                  canDebug: false,
-                  canChangeOrientation: false,
-)
-            ),);
-      case 'KEYWORD':
-        return _buildSidePanel(title: "핵심 키워드", icon: Icons.vpn_key, iconColor: Colors.orange, child: const Text("#Flutter #AI #CAMP"));
-      case 'TRANS':
-        return _buildSidePanel(
-            title: "실시간 번역",
-            icon: Icons.translate,
-            iconColor: Colors.green,
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                const Expanded(
-                    child: SingleChildScrollView(
-                        child: Text(
-                            _translatedMarkdown,
-                            style: TextStyle(color: Colors.black54, height: 1.5)
-                        )
-                    )
-                ),
-                const SizedBox(height: 10),
-                ElevatedButton(
-                  onPressed: () => _updateEditorContent(_translatedMarkdown),
-                  style: ElevatedButton.styleFrom(
-                      backgroundColor: Colors.green,
-                      foregroundColor: Colors.white,
-                      minimumSize: const Size(double.infinity, 50),
-                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12))
-                  ),
-                  child: const Text("번역본 적용하기", style: TextStyle(fontWeight: FontWeight.bold)),
-                )
-              ],
-            )
-        );
-      case 'AI': return _buildAiSidebar();
-      default: return const SizedBox.shrink();
-    }
-  }
-
   Widget _buildMainEditor() {
     return Container(
-      padding: const EdgeInsets.only(top: 80),
+      padding: const EdgeInsets.only(top: 40, bottom: 20, left: 20, right: 20),
       decoration: BoxDecoration(
         color: Colors.white,
         borderRadius: BorderRadius.circular(16),
@@ -296,8 +282,52 @@ Machine Learning (ML) refers to a field of AI where computers learn from data to
       ),
       child: AppFlowyEditor(
         editorState: _editorState,
+        editable: !_isReadOnly,
       ),
     );
+  }
+
+  Widget _buildSelectedPanel() {
+    switch (_activePanel) {
+      case 'SUMMARY':
+        return _buildSidePanel(title: "원본 데이터 정보", icon: Icons.description, iconColor: HanyangColor.retroCoral,
+            child: _pdfBytes == null
+                ? const Center(child: CircularProgressIndicator())
+                : PdfPreview(build: (format) => _pdfBytes!, useActions: false, canDebug: false)
+        );
+      case 'KEYWORD':
+        final keywords = _translatedData['keywords'] as List<String>;
+        return _buildSidePanel(title: "핵심 키워드", icon: Icons.vpn_key, iconColor: HanyangColor.orange,
+            child: Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              children: keywords.map((k) => Container(
+                padding: const EdgeInsets.all(8),
+                decoration: BoxDecoration(color: HanyangColor.silver, borderRadius: BorderRadius.circular(8)),
+                child: Text(k, style: const TextStyle(color: Colors.white)),
+              )).toList(),
+            ));
+      case 'TRANS':
+        final transMarkdown = _convertToMarkdown(_translatedData);
+        return _buildSidePanel(
+            title: "실시간 번역",
+            icon: Icons.translate,
+            iconColor: Colors.green,
+            child: Column(
+              children: [
+                Expanded(child: SingleChildScrollView(child: Text(transMarkdown, style: const TextStyle(color: Colors.black54, height: 1.5)))),
+                const SizedBox(height: 10),
+                ElevatedButton(
+                  onPressed: () => _updateEditorContent(transMarkdown),
+                  style: ElevatedButton.styleFrom(backgroundColor: Colors.green, foregroundColor: Colors.white, minimumSize: const Size(double.infinity, 50)),
+                  child: const Text("번역본 적용하기"),
+                )
+              ],
+            )
+        );
+      case 'AI': return _buildAiSidebar();
+      default: return const SizedBox.shrink();
+    }
   }
 
   Widget _buildAiSidebar() {
@@ -311,7 +341,6 @@ Machine Learning (ML) refers to a field of AI where computers learn from data to
             child: ListView.builder(
               itemCount: _messages.length,
               itemBuilder: (context, index) {
-                final isWait = _messages[index]['answer']!.contains("분석 중");
                 return Padding(
                   padding: const EdgeInsets.only(bottom: 15),
                   child: Container(
@@ -320,9 +349,9 @@ Machine Learning (ML) refers to a field of AI where computers learn from data to
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        Container(child: Text("Q: ${_messages[index]['question']}", style: const TextStyle(fontWeight: FontWeight.bold, color: Colors.blue))),
+                        Text("Q: ${_messages[index]['question']}", style: const TextStyle(fontWeight: FontWeight.bold, color: Colors.blue)),
                         const SizedBox(height: 5),
-                        Text("A: ${_messages[index]['answer']}", style: TextStyle(color: isWait ? Colors.grey : Colors.black87)),
+                        Text("A: ${_messages[index]['answer']}", style: const TextStyle(color: Colors.black87)),
                       ],
                     ),
                   ),

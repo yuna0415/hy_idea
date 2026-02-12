@@ -1,7 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:out_ai_dea/colors.dart';
 import 'subject_page.dart';
-import 'package:flutter/material.dart';
 
 void main() {
   runApp(const MyApp());
@@ -35,21 +34,21 @@ class DashboardScreen extends StatefulWidget {
 }
 
 class _DashboardScreenState extends State<DashboardScreen> {
-  String selectedSemester = "2025-1학기";
+  String selectedSemester = "2025-2학기";
 
-  final List<String> semesters = ["2025-1학기", "2024-2학기", "2024-1학기", "2023-2학기"];
+  final List<String> semesters = ["2025-2학기","2025-1학기", "2024-2학기", "2024-1학기", "2023-2학기"];
 
   final List<Map<String, dynamic>> courses = [
-    {"title": "선형계획법", "color": Colors.blue, "semester": "2025-1학기"},
-    {"title": "데이터베이스", "color": Colors.green, "semester": "2025-1학기"},
-    {"title": "운영체제", "color": Colors.orange, "semester": "2025-1학기"},
+    {"title": "HY AI-DEA", "color": Colors.blue, "semester": "2025-2학기"},
+    {"title": "데이터베이스", "color": Colors.green, "semester": "2025-2학기"},
+    {"title": "공업경제학", "color": Colors.orange, "semester": "2025-2학기"},
   ];
 
   @override
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(
-        backgroundColor: Color(0xFF003C71),
+        backgroundColor: HanyangColor.blue,
         title: Padding(
           padding: const EdgeInsets.all(10.0),
           child: Column(
@@ -68,28 +67,31 @@ class _DashboardScreenState extends State<DashboardScreen> {
       body: Row(
         children: [
           // --- 좌측 사이드바 ---
-          Container(
-            width: 350,
-            decoration: BoxDecoration(
-              color: Colors.white,
-              border: Border(right: BorderSide(color: Colors.grey.shade200)),
-            ),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                SizedBox(height: 25,),
-                const Padding(
-                  padding: EdgeInsets.symmetric(horizontal: 24.0),
-                  child: Text("학기 선택", style: TextStyle(fontWeight: FontWeight.bold, fontSize: 20)),
-                ),
-                const SizedBox(height: 10),
-                ...semesters.map((s) => _buildSidebarItem(s, s == selectedSemester)),
-              ],
+          Expanded(
+            flex: 3,
+            child: Container(
+              decoration: BoxDecoration(
+                color: Colors.white,
+                border: Border(right: BorderSide(color: Colors.grey.shade200)),
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  SizedBox(height: 25,),
+                  const Padding(
+                    padding: EdgeInsets.symmetric(horizontal: 24.0),
+                    child: Text("학기 선택", style: TextStyle(fontWeight: FontWeight.bold, fontSize: 20)),
+                  ),
+                  const SizedBox(height: 10),
+                  ...semesters.map((s) => _buildSidebarItem(s, s == selectedSemester)),
+                ],
+              ),
             ),
           ),
 
           // --- 우측 메인 영역 ---
           Expanded(
+            flex: 7,
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [

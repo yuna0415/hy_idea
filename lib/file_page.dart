@@ -19,7 +19,7 @@ class _FilePageState extends State<FilePage> {
   }
 
   Future<void> _loadPdfFromAssets() async {
-    final data = await rootBundle.load('assets/file.pdf');
+    final data = await rootBundle.load('assets/Lean.pdf');
     setState(() {
       _pdfBytes = data.buffer.asUint8List();
     });
