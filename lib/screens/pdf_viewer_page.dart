@@ -1,18 +1,22 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:out_ai_dea/models/app_models.dart';
+import 'package:out_ai_dea/providers/auth_provider.dart';
 import 'package:printing/printing.dart';
 
-class PdfViewerPage extends StatefulWidget {
-  final dynamic pdfFile; // PdfFile 모델
+class PdfViewerPage extends ConsumerStatefulWidget {
+  final PdfFile pdfFile;
 
   const PdfViewerPage({super.key, required this.pdfFile});
 
   @override
-  State<PdfViewerPage> createState() => _PdfViewerPageState();
+  ConsumerState<PdfViewerPage> createState() => _PdfViewerPageState();
 }
 
-class _PdfViewerPageState extends State<PdfViewerPage> {
-  dynamic _pdfBytes;
+class _PdfViewerPageState extends ConsumerState<PdfViewerPage> {
+  Uint8List? _pdfBytes;
+  String? _error;
 
   @override
   void initState() {
@@ -21,18 +25,24 @@ class _PdfViewerPageState extends State<PdfViewerPage> {
   }
 
   Future<void> _loadPdf() async {
-    // 가짜: asset 경로 사용. 실제로는 pdfFile.assetPath 또는 API
-    final path = widget.pdfFile.assetPath ?? 'assets/Lean.pdf';
     try {
-      final data = await rootBundle.load(path);
+      final bytes = await ref
+          .read(apiClientProvider)
+          .downloadMaterialFile(
+            courseId: widget.pdfFile.subjectId,
+            materialId: widget.pdfFile.id,
+          );
+      if (!mounted) return;
       setState(() {
-        _pdfBytes = data.buffer.asUint8List();
+        _pdfBytes = bytes;
+        _error = null;
       });
-    } catch (_) {
-      // asset 없으면 기본 PDF
-      final data = await rootBundle.load('assets/Lean.pdf');
+    } catch (e) {
+      final data = await rootBundle.load(widget.pdfFile.assetPath);
+      if (!mounted) return;
       setState(() {
         _pdfBytes = data.buffer.asUint8List();
+        _error = 'PDF API 로드 실패, 샘플 파일로 대체됨: $e';
       });
     }
   }
@@ -40,12 +50,26 @@ class _PdfViewerPageState extends State<PdfViewerPage> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(
-        title: Text(widget.pdfFile.name ?? 'PDF'),
+      appBar: AppBar(title: Text(widget.pdfFile.name)),
+      body: Column(
+        children: [
+          if (_error != null)
+            MaterialBanner(
+              content: Text(_error!),
+              actions: [
+                TextButton(
+                  onPressed: () => setState(() => _error = null),
+                  child: const Text('닫기'),
+                ),
+              ],
+            ),
+          Expanded(
+            child: _pdfBytes == null
+                ? const Center(child: CircularProgressIndicator())
+                : PdfPreview(build: (format) => Future.value(_pdfBytes!)),
+          ),
+        ],
       ),
-      body: _pdfBytes == null
-          ? const Center(child: CircularProgressIndicator())
-          : PdfPreview(build: (format) => Future.value(_pdfBytes)),
     );
   }
 }

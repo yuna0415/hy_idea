@@ -7,7 +7,9 @@ import 'package:out_ai_dea/providers/app_data_provider.dart';
 import 'package:out_ai_dea/screens/pdf_viewer_page.dart';
 import 'package:out_ai_dea/screens/summary_page.dart';
 
-final filteringSummaryIdProvider = StateProvider<String?>((ref) => null);
+final filteringSummaryIdProvider = StateProvider.family<String?, String>(
+  (ref, subjectId) => null,
+);
 
 class SubjectPage extends ConsumerStatefulWidget {
   final Subject subject;
@@ -29,7 +31,10 @@ class _SubjectPageState extends ConsumerState<SubjectPage> {
   void initState() {
     super.initState();
     WidgetsBinding.instance.addPostFrameCallback((_) async {
-      await ref.read(pdfFilesProvider(widget.subject.id).notifier).fetchIfNeeded();
+      await Future.wait([
+        ref.read(pdfFilesProvider(widget.subject.id).notifier).fetchIfNeeded(),
+        ref.read(summariesProvider(widget.subject.id).notifier).fetchIfNeeded(),
+      ]);
     });
   }
 
@@ -38,7 +43,7 @@ class _SubjectPageState extends ConsumerState<SubjectPage> {
     final pdfFiles = ref.watch(pdfFilesProvider(widget.subject.id));
     final summaries = ref.watch(summariesProvider(widget.subject.id));
     final usedIds = ref.watch(usedPdfIdsProvider(widget.subject.id));
-    final filteringId = ref.watch(filteringSummaryIdProvider);
+    final filteringId = ref.watch(filteringSummaryIdProvider(widget.subject.id));
     final subjectsInSemester = ref.watch(
       subjectsProvider(widget.subject.semesterId),
     );
@@ -73,7 +78,9 @@ class _SubjectPageState extends ConsumerState<SubjectPage> {
           if (filteringId != null)
             TextButton.icon(
               onPressed: () =>
-                  ref.read(filteringSummaryIdProvider.notifier).state = null,
+                  ref
+                      .read(filteringSummaryIdProvider(widget.subject.id).notifier)
+                      .state = null,
               icon: const Icon(Icons.refresh, color: Colors.white, size: 18),
               label: const Text('필터 해제', style: TextStyle(color: Colors.white)),
             ),
@@ -125,7 +132,9 @@ class _SubjectPageState extends ConsumerState<SubjectPage> {
                               if (!isCurrent) {
                                 ref
                                         .read(
-                                          filteringSummaryIdProvider.notifier,
+                                          filteringSummaryIdProvider(
+                                            widget.subject.id,
+                                          ).notifier,
                                         )
                                         .state =
                                     null;
@@ -261,7 +270,11 @@ class _SubjectPageState extends ConsumerState<SubjectPage> {
                           ),
                           onPressed: () =>
                               ref
-                                  .read(filteringSummaryIdProvider.notifier)
+                                  .read(
+                                    filteringSummaryIdProvider(
+                                      widget.subject.id,
+                                    ).notifier,
+                                  )
                                   .state = isFiltering
                               ? null
                               : s.id,

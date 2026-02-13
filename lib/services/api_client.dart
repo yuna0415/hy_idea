@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:typed_data';
 
 import 'package:file_picker/file_picker.dart';
 import 'package:http/http.dart' as http;
@@ -108,7 +109,13 @@ class ApiClient {
       if (data is List) {
         return data.whereType<Map<String, dynamic>>().toList();
       }
-      for (final key in const ['items', 'results', 'materials', 'courses']) {
+      for (final key in const [
+        'items',
+        'results',
+        'materials',
+        'courses',
+        'summaries',
+      ]) {
         final value = body[key];
         if (value is List) {
           return value.whereType<Map<String, dynamic>>().toList();
@@ -116,6 +123,40 @@ class ApiClient {
       }
     }
     return const [];
+  }
+
+  String? _extractUrl(dynamic body) {
+    if (body is String) {
+      final url = body.trim();
+      return url.isEmpty ? null : url;
+    }
+    if (body is! Map<String, dynamic>) return null;
+    final data = body['data'];
+    final candidates = <dynamic>[
+      body['url'],
+      body['file_url'],
+      body['signed_url'],
+      body['download_url'],
+      if (data is Map<String, dynamic>) data['url'],
+      if (data is Map<String, dynamic>) data['file_url'],
+      if (data is Map<String, dynamic>) data['signed_url'],
+      if (data is Map<String, dynamic>) data['download_url'],
+    ];
+    for (final value in candidates) {
+      final url = value?.toString().trim() ?? '';
+      if (url.isNotEmpty) return url;
+    }
+    return null;
+  }
+
+  String _readMaterialName(Map<String, dynamic> row) {
+    return (row['file_name'] ??
+            row['name'] ??
+            row['filename'] ??
+            row['original_name'] ??
+            '')
+        .toString()
+        .trim();
   }
 
   Future<LoginResult> login(String email, String password) async {
@@ -257,9 +298,13 @@ class ApiClient {
     final res = await http.Response.fromStream(streamRes);
     final rows = _asListOfMaps(_decode(res));
     return rows.map((e) {
+      final materialName = _readMaterialName(e);
+      if (materialName.isEmpty) {
+        print('[uploadMaterials] empty name row keys=${e.keys.toList()}');
+      }
       return PdfFile(
         id: '${e['id']}',
-        name: (e['file_name'] ?? '').toString(),
+        name: materialName,
         date: (e['created_at'] ?? '').toString().split('T').first,
         subjectId: '${e['course_id']}',
         s3Key: e['s3_key']?.toString(),
@@ -269,14 +314,18 @@ class ApiClient {
 
   Future<List<PdfFile>> getCourseMaterials(String courseId) async {
     final res = await _client.get(
-      _uri('/courses/$courseId/materials'),
+      _uri('/courses/$courseId/materials/list_all'),
       headers: _headers(),
     );
     final rows = _asListOfMaps(_decode(res));
     return rows.map((e) {
+      final materialName = _readMaterialName(e);
+      if (materialName.isEmpty) {
+        print('[getCourseMaterials] empty name row keys=${e.keys.toList()}');
+      }
       return PdfFile(
         id: '${e['id']}',
-        name: (e['file_name'] ?? '').toString(),
+        name: materialName,
         date: (e['created_at'] ?? '').toString().split('T').first,
         subjectId: '${e['course_id']}',
         s3Key: e['s3_key']?.toString(),
@@ -284,16 +333,119 @@ class ApiClient {
     }).toList();
   }
 
+  Future<Uint8List> downloadMaterialFile({
+    required String courseId,
+    required String materialId,
+  }) async {
+    http.Response? metaResponse;
+    ApiException? lastError;
+    final candidatePaths = <String>[
+      '/courses/$courseId/material/$materialId',
+      '/courses$courseId/material/$materialId',
+    ];
+
+    for (final path in candidatePaths) {
+      final res = await _client.get(_uri(path), headers: _headers());
+      if (res.statusCode >= 200 && res.statusCode < 300) {
+        metaResponse = res;
+        break;
+      }
+      lastError = ApiException(res.statusCode, res.body);
+    }
+
+    if (metaResponse == null) {
+      throw lastError ?? const ApiException(500, 'Failed to load material');
+    }
+
+    final contentType = metaResponse.headers['content-type'] ?? '';
+    if (contentType.contains('application/pdf')) {
+      return metaResponse.bodyBytes;
+    }
+
+    dynamic decoded;
+    try {
+      decoded = metaResponse.body.isEmpty
+          ? null
+          : jsonDecode(metaResponse.body);
+    } catch (_) {
+      if (metaResponse.bodyBytes.isNotEmpty) {
+        return metaResponse.bodyBytes;
+      }
+      throw const ApiException(500, 'Invalid material file response');
+    }
+
+    final url = _extractUrl(decoded);
+    if (url == null) {
+      throw const ApiException(500, 'Material file URL not found');
+    }
+
+    final fileRes = await _client.get(Uri.parse(url));
+    if (fileRes.statusCode < 200 || fileRes.statusCode >= 300) {
+      throw ApiException(fileRes.statusCode, fileRes.body);
+    }
+    return fileRes.bodyBytes;
+  }
+
+  Future<List<Summary>> getSummariesByCourse(String courseId) async {
+    final res = await _client.get(
+      _uri('/courses/$courseId/summaries'),
+      headers: _headers(),
+    );
+    final rows = _asListOfMaps(_decode(res));
+    return [
+      for (var i = 0; i < rows.length; i++)
+        _summaryFromJson(
+          rows[i],
+          fallbackCourseId: courseId,
+          fallbackSummaryId: 'course-$courseId-summary-$i',
+        ),
+    ];
+  }
+
+  Future<Summary> getSummaryDetail(String summaryId) async {
+    final res = await _client.get(
+      _uri('/summaries/$summaryId'),
+      headers: _headers(),
+    );
+    final body = _asMap(_decode(res));
+    return _summaryFromJson(
+      body,
+      fallbackCourseId: '${body['course_id'] ?? ''}',
+      fallbackSummaryId: summaryId,
+    );
+  }
+
   Future<Summary> generateSummary({
     required String courseId,
     required List<String> materialIds,
   }) async {
+    final parsedCourseId = int.tryParse(courseId);
+    if (parsedCourseId == null) {
+      throw ApiException(400, 'Invalid course_id: $courseId');
+    }
+    final parsedMaterialIds = <int>[];
+    final invalidMaterialIds = <String>[];
+    for (final id in materialIds) {
+      final parsed = int.tryParse(id);
+      if (parsed == null) {
+        invalidMaterialIds.add(id);
+      } else {
+        parsedMaterialIds.add(parsed);
+      }
+    }
+    print(
+      '[generateSummary] courseId=$parsedCourseId selected=$materialIds parsed=$parsedMaterialIds invalid=$invalidMaterialIds',
+    );
+    if (parsedMaterialIds.isEmpty) {
+      throw const ApiException(400, 'No valid material_ids selected');
+    }
+
     final res = await _client.post(
       _uri('/summaries/generate'),
       headers: _headers(json: true),
       body: jsonEncode({
-        'course_id': int.parse(courseId),
-        'material_ids': materialIds.map(int.parse).toList(),
+        'course_id': parsedCourseId,
+        'material_ids': parsedMaterialIds,
       }),
     );
     final body = _asMap(_decode(res));
@@ -368,7 +520,8 @@ class ApiClient {
   }) async {
     final res = await _client.patch(
       _uri('/blocks/$blockId', {'content': content}),
-      headers: _headers(),
+      headers: _headers(json: true),
+      body: jsonEncode({'content': content}),
     );
     final body = _asMap(_decode(res));
     return SummaryBlock(
@@ -396,6 +549,7 @@ class ApiClient {
   Summary _summaryFromJson(
     Map<String, dynamic> body, {
     required String fallbackCourseId,
+    String? fallbackSummaryId,
   }) {
     final materials =
         (body['materials'] as List?)
@@ -420,23 +574,35 @@ class ApiClient {
             ?.whereType<Map<String, dynamic>>()
             .toList() ??
         const [];
+    final materialIds =
+        (body['material_ids'] as List?)?.map((e) => '$e').toList() ?? const [];
 
     final sortedBlocks = [...blocks]
-      ..sort(
-        (a, b) => _toInt(a['sequence']).compareTo(_toInt(b['sequence'])),
-      );
+      ..sort((a, b) => _toInt(a['sequence']).compareTo(_toInt(b['sequence'])));
 
     final markdown = sortedBlocks
         .map((b) => (b['korean_content'] ?? '').toString().trim())
         .where((e) => e.isNotEmpty)
         .join('\n\n');
 
+    final rawId =
+        '${body['id'] ?? body['summary_id'] ?? fallbackSummaryId ?? ''}'.trim();
+    final summaryId = (rawId.isEmpty || rawId == 'null')
+        ? 'summary-${DateTime.now().microsecondsSinceEpoch}-${body.hashCode}'
+        : rawId;
+    final rawTitle = (body['title'] ?? '').toString().trim();
+    final normalizedTitle = rawTitle.isEmpty || rawTitle == 'null'
+        ? '요약 내용 없음'
+        : rawTitle;
+
     return Summary(
-      id: '${body['id']}',
-      title: (body['title'] ?? '요약본').toString(),
+      id: summaryId,
+      title: normalizedTitle,
       date: (body['created_at'] ?? '').toString().split('T').first,
       subjectId: '${body['course_id'] ?? fallbackCourseId}',
-      sourceFileIds: materials.map((m) => '${m['id']}').toList(),
+      sourceFileIds: materials.isNotEmpty
+          ? materials.map((m) => '${m['id']}').toList()
+          : materialIds,
       content: markdown,
       blocks: sortedBlocks
           .map(

@@ -23,16 +23,14 @@ class SummaryPage extends ConsumerStatefulWidget {
 class _SummaryPageState extends ConsumerState<SummaryPage> {
   late EditorState _editorState;
   final TextEditingController _chatController = TextEditingController();
-  final Map<String, TextEditingController> _blockControllers = {};
 
   String? _activePanel;
   bool _isReadOnly = true;
+  bool _savingEditor = false;
   bool _loadingHub = false;
   bool _extractingKeywords = false;
   String? _keywordError;
   final Set<String> _keywordRequestedSummaryIds = {};
-  final Set<String> _savingBlockIds = {};
-  final Set<String> _translatingBlockIds = {};
   final List<Map<String, String>> _messages = [];
 
   @override
@@ -42,9 +40,7 @@ class _SummaryPageState extends ConsumerState<SummaryPage> {
       document: markdownToDocument(_markdownFromSummary(widget.summary)),
     );
     _messages.addAll(
-      widget.summary.chats.map(
-        (c) => {'question': c.question, 'answer': c.answer},
-      ),
+      widget.summary.chats.map((c) => {'question': c.question, 'answer': c.answer}),
     );
     WidgetsBinding.instance.addPostFrameCallback((_) => _hydrateHub());
   }
@@ -52,9 +48,6 @@ class _SummaryPageState extends ConsumerState<SummaryPage> {
   @override
   void dispose() {
     _chatController.dispose();
-    for (final c in _blockControllers.values) {
-      c.dispose();
-    }
     super.dispose();
   }
 
@@ -72,9 +65,7 @@ class _SummaryPageState extends ConsumerState<SummaryPage> {
       _messages
         ..clear()
         ..addAll(
-          summary.chats.map(
-            (c) => {'question': c.question, 'answer': c.answer},
-          ),
+          summary.chats.map((c) => {'question': c.question, 'answer': c.answer}),
         );
       setState(() {});
     } catch (_) {
@@ -103,53 +94,79 @@ class _SummaryPageState extends ConsumerState<SummaryPage> {
         .join('\n\n');
   }
 
-  TextEditingController _blockController(SummaryBlock block) {
-    final existing = _blockControllers[block.id];
-    if (existing != null) return existing;
-    final c = TextEditingController(text: block.koreanContent);
-    _blockControllers[block.id] = c;
-    return c;
+  List<String> _splitMarkdownBlocks(String markdown) {
+    return markdown
+        .split(RegExp(r'\n\s*\n+'))
+        .map((e) => e.trim())
+        .where((e) => e.isNotEmpty)
+        .toList();
   }
 
-  Future<void> _saveBlock(SummaryBlock block) async {
-    final content = _blockController(block).text.trim();
-    if (content.isEmpty) return;
-    setState(() => _savingBlockIds.add(block.id));
-    try {
-      await ref
-          .read(apiClientProvider)
-          .editSummaryBlock(blockId: block.id, content: content);
+  Future<void> _saveEditedBlocks(Summary summary) async {
+    final latest = await ref.read(apiClientProvider).getSummaryHub(summary.id);
+    final blocks = [...latest.blocks]
+      ..sort((a, b) => a.sequence.compareTo(b.sequence));
+    if (blocks.isEmpty) {
+      throw Exception('저장 가능한 블록이 없습니다.');
+    }
+
+    final markdown = documentToMarkdown(_editorState.document).trim();
+    final editedContents = _splitMarkdownBlocks(markdown);
+    if (editedContents.isEmpty) {
+      throw Exception('저장할 내용이 없습니다.');
+    }
+
+    final api = ref.read(apiClientProvider);
+    var changedCount = 0;
+    final max = editedContents.length < blocks.length
+        ? editedContents.length
+        : blocks.length;
+
+    for (var i = 0; i < max; i++) {
+      final original = blocks[i].koreanContent.trim();
+      final edited = editedContents[i].trim();
+      if (edited.isEmpty || edited == original) continue;
+      await api.editSummaryBlock(blockId: blocks[i].id, content: edited);
+      changedCount++;
+    }
+
+    if (editedContents.length > blocks.length && blocks.isNotEmpty) {
+      final extras = editedContents.sublist(blocks.length);
+      if (extras.isNotEmpty) {
+        final last = blocks.last;
+        final merged = '${last.koreanContent.trim()}\n\n${extras.join('\n\n')}';
+        await api.editSummaryBlock(blockId: last.id, content: merged);
+        changedCount++;
+      }
+    }
+
+    if (changedCount > 0) {
       await _hydrateHub();
-      if (!mounted) return;
-      ScaffoldMessenger.of(
-        context,
-      ).showSnackBar(const SnackBar(content: Text('블록 저장 완료')));
-    } catch (e) {
-      if (!mounted) return;
-      ScaffoldMessenger.of(
-        context,
-      ).showSnackBar(SnackBar(content: Text('블록 저장 실패: $e')));
-    } finally {
-      if (mounted) setState(() => _savingBlockIds.remove(block.id));
     }
   }
 
-  Future<void> _translateBlock(SummaryBlock block) async {
-    setState(() => _translatingBlockIds.add(block.id));
+  Future<void> _onEditToggle(Summary summary) async {
+    if (_savingEditor) return;
+    if (_isReadOnly) {
+      setState(() => _isReadOnly = false);
+      return;
+    }
+
+    setState(() => _savingEditor = true);
     try {
-      await ref.read(apiClientProvider).translateSummaryBlock(block.id);
-      await _hydrateHub();
+      await _saveEditedBlocks(summary);
       if (!mounted) return;
+      setState(() => _isReadOnly = true);
       ScaffoldMessenger.of(
         context,
-      ).showSnackBar(const SnackBar(content: Text('번역 업데이트 완료')));
+      ).showSnackBar(const SnackBar(content: Text('편집 내용이 저장되었습니다.')));
     } catch (e) {
       if (!mounted) return;
       ScaffoldMessenger.of(
         context,
-      ).showSnackBar(SnackBar(content: Text('번역 실패: $e')));
+      ).showSnackBar(SnackBar(content: Text('편집 저장 실패: $e')));
     } finally {
-      if (mounted) setState(() => _translatingBlockIds.remove(block.id));
+      if (mounted) setState(() => _savingEditor = false);
     }
   }
 
@@ -157,9 +174,7 @@ class _SummaryPageState extends ConsumerState<SummaryPage> {
     final question = text.trim();
     if (question.isEmpty) return;
     _chatController.clear();
-    setState(
-      () => _messages.add({'question': question, 'answer': '답변 생성 중...'}),
-    );
+    setState(() => _messages.add({'question': question, 'answer': '답변 생성 중...'}));
     try {
       final chat = await ref
           .read(apiClientProvider)
@@ -190,9 +205,7 @@ class _SummaryPageState extends ConsumerState<SummaryPage> {
     try {
       await ref.read(apiClientProvider).extractKeywords(summary.id);
       _keywordError = null;
-      if (mounted) {
-        await _hydrateHub();
-      }
+      if (mounted) await _hydrateHub();
     } catch (e) {
       _keywordError = '키워드 추출 실패: $e';
     } finally {
@@ -204,10 +217,7 @@ class _SummaryPageState extends ConsumerState<SummaryPage> {
   Widget build(BuildContext context) {
     final summary = ref
         .watch(summariesProvider(widget.subject.id))
-        .firstWhere(
-          (s) => s.id == widget.summary.id,
-          orElse: () => widget.summary,
-        );
+        .firstWhere((s) => s.id == widget.summary.id, orElse: () => widget.summary);
     final pdfFiles = ref.watch(pdfFilesProvider(widget.subject.id));
     final sourcePdfs = pdfFiles
         .where((f) => summary.sourceFileIds.contains(f.id))
@@ -218,14 +228,11 @@ class _SummaryPageState extends ConsumerState<SummaryPage> {
       appBar: AppBar(
         backgroundColor: HanyangColor.blue,
         elevation: 0,
-        title: Text(
-          summary.title,
-          style: const TextStyle(color: Colors.white, fontSize: 18),
-        ),
+        title: Text(summary.title, style: const TextStyle(color: Colors.white, fontSize: 18)),
       ),
       body: Column(
         children: [
-          _buildActionHeader(),
+          _buildActionHeader(summary),
           if (_loadingHub) const LinearProgressIndicator(minHeight: 2),
           Expanded(
             child: Row(
@@ -253,7 +260,7 @@ class _SummaryPageState extends ConsumerState<SummaryPage> {
     );
   }
 
-  Widget _buildActionHeader() {
+  Widget _buildActionHeader(Summary summary) {
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
       decoration: const BoxDecoration(
@@ -261,25 +268,20 @@ class _SummaryPageState extends ConsumerState<SummaryPage> {
       ),
       child: Row(
         children: [
-          _buildEditToggleButton(),
+          _buildEditToggleButton(summary),
           const SizedBox(width: 15),
           const VerticalDivider(width: 1),
           const SizedBox(width: 15),
           IconButton(
             icon: const Icon(Icons.undo),
-            onPressed: _isReadOnly
-                ? null
-                : () => _editorState.undoManager.undo(),
+            onPressed: _isReadOnly ? null : () => _editorState.undoManager.undo(),
           ),
           IconButton(
             icon: const Icon(Icons.redo),
-            onPressed: _isReadOnly
-                ? null
-                : () => _editorState.undoManager.redo(),
+            onPressed: _isReadOnly ? null : () => _editorState.undoManager.redo(),
           ),
           const SizedBox(width: 10),
-          _headerBtn('키워드', Icons.vpn_key, 'KEYWORD'),
-          _headerBtn('블록 편집', Icons.edit_note, 'BLOCK'),
+          _headerBtn('핵심 키워드', Icons.vpn_key, 'KEYWORD'),
           _headerBtn('번역', Icons.translate, 'TRANS'),
           _headerBtn('AI 질의', Icons.bolt, 'AI'),
           const Spacer(),
@@ -289,9 +291,9 @@ class _SummaryPageState extends ConsumerState<SummaryPage> {
     );
   }
 
-  Widget _buildEditToggleButton() {
+  Widget _buildEditToggleButton(Summary summary) {
     return InkWell(
-      onTap: () => setState(() => _isReadOnly = !_isReadOnly),
+      onTap: _savingEditor ? null : () => _onEditToggle(summary),
       child: Container(
         padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
         decoration: BoxDecoration(
@@ -304,13 +306,15 @@ class _SummaryPageState extends ConsumerState<SummaryPage> {
         child: Row(
           children: [
             Icon(
-              _isReadOnly ? Icons.edit_note : Icons.check_circle_outline,
+              _savingEditor
+                  ? Icons.sync
+                  : (_isReadOnly ? Icons.edit_note : Icons.check_circle_outline),
               size: 20,
               color: _isReadOnly ? Colors.black : Colors.white,
             ),
             const SizedBox(width: 8),
             Text(
-              _isReadOnly ? '편집 시작' : '편집 완료',
+              _savingEditor ? '저장 중...' : (_isReadOnly ? '편집 시작' : '편집 완료'),
               style: TextStyle(
                 color: _isReadOnly ? Colors.black : Colors.white,
                 fontWeight: FontWeight.bold,
@@ -327,8 +331,7 @@ class _SummaryPageState extends ConsumerState<SummaryPage> {
     return Padding(
       padding: const EdgeInsets.only(right: 10),
       child: InkWell(
-        onTap: () =>
-            setState(() => _activePanel = _activePanel == id ? null : id),
+        onTap: () => setState(() => _activePanel = _activePanel == id ? null : id),
         borderRadius: BorderRadius.circular(10),
         child: AnimatedContainer(
           duration: const Duration(milliseconds: 200),
@@ -337,18 +340,12 @@ class _SummaryPageState extends ConsumerState<SummaryPage> {
             color: isSelected ? const Color(0xFF4A56E2) : Colors.transparent,
             borderRadius: BorderRadius.circular(10),
             border: Border.all(
-              color: isSelected
-                  ? const Color(0xFF4A56E2)
-                  : const Color(0xFFE0E0E0),
+              color: isSelected ? const Color(0xFF4A56E2) : const Color(0xFFE0E0E0),
             ),
           ),
           child: Row(
             children: [
-              Icon(
-                icon,
-                size: 16,
-                color: isSelected ? Colors.white : Colors.black,
-              ),
+              Icon(icon, size: 16, color: isSelected ? Colors.white : Colors.black),
               const SizedBox(width: 8),
               Text(
                 text,
@@ -393,19 +390,11 @@ class _SummaryPageState extends ConsumerState<SummaryPage> {
                     return Card(
                       margin: const EdgeInsets.only(bottom: 8),
                       child: ListTile(
-                        leading: const Icon(
-                          Icons.picture_as_pdf,
-                          color: Colors.redAccent,
-                        ),
-                        title: Text(
-                          f.name,
-                          style: const TextStyle(fontSize: 14),
-                        ),
+                        leading: const Icon(Icons.picture_as_pdf, color: Colors.redAccent),
+                        title: Text(f.name, style: const TextStyle(fontSize: 14)),
                         onTap: () => Navigator.push(
                           context,
-                          MaterialPageRoute(
-                            builder: (_) => PdfViewerPage(pdfFile: f),
-                          ),
+                          MaterialPageRoute(builder: (_) => PdfViewerPage(pdfFile: f)),
                         ),
                       ),
                     );
@@ -439,109 +428,22 @@ class _SummaryPageState extends ConsumerState<SummaryPage> {
                       ),
                     )
                   : Wrap(
-                  spacing: 8,
-                  runSpacing: 8,
-                  children: keywords.map((k) {
-                    return InkWell(
-                      onTap: () => _openExternalKeyword(k),
-                      child: Container(
-                        padding: const EdgeInsets.all(8),
-                        decoration: BoxDecoration(
-                          color: HanyangColor.silver,
-                          borderRadius: BorderRadius.circular(8),
-                        ),
-                        child: Text(
-                          k.word,
-                          style: const TextStyle(color: Colors.white),
-                        ),
-                      ),
-                    );
-                  }).toList(),
-                ),
-        );
-      case 'BLOCK':
-        final blocks = [...summary.blocks]
-          ..sort((a, b) => a.sequence.compareTo(b.sequence));
-        return SummarySidePanel(
-          title: '블록 편집',
-          icon: Icons.edit_note,
-          iconColor: HanyangColor.blue,
-          child: blocks.isEmpty
-              ? const Center(child: Text('편집할 블록이 없습니다.'))
-              : ListView.builder(
-                  itemCount: blocks.length,
-                  itemBuilder: (_, i) {
-                    final block = blocks[i];
-                    final saving = _savingBlockIds.contains(block.id);
-                    final translating = _translatingBlockIds.contains(block.id);
-                    return Card(
-                      margin: const EdgeInsets.only(bottom: 10),
-                      child: Padding(
-                        padding: const EdgeInsets.all(10),
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(
-                              '블록 ${block.sequence}',
-                              style: const TextStyle(
-                                fontWeight: FontWeight.bold,
-                              ),
+                      spacing: 8,
+                      runSpacing: 8,
+                      children: keywords.map((k) {
+                        return InkWell(
+                          onTap: () => _openExternalKeyword(k),
+                          child: Container(
+                            padding: const EdgeInsets.all(8),
+                            decoration: BoxDecoration(
+                              color: HanyangColor.silver,
+                              borderRadius: BorderRadius.circular(8),
                             ),
-                            const SizedBox(height: 8),
-                            TextField(
-                              controller: _blockController(block),
-                              minLines: 3,
-                              maxLines: 6,
-                              decoration: const InputDecoration(
-                                border: OutlineInputBorder(),
-                                hintText: '블록 내용을 입력하세요',
-                              ),
-                            ),
-                            const SizedBox(height: 8),
-                            Row(
-                              children: [
-                                Expanded(
-                                  child: FilledButton(
-                                    onPressed: saving
-                                        ? null
-                                        : () => _saveBlock(block),
-                                    child: saving
-                                        ? const SizedBox(
-                                            width: 16,
-                                            height: 16,
-                                            child: CircularProgressIndicator(
-                                              strokeWidth: 2,
-                                              color: Colors.white,
-                                            ),
-                                          )
-                                        : const Text('저장'),
-                                  ),
-                                ),
-                                const SizedBox(width: 8),
-                                Expanded(
-                                  child: OutlinedButton(
-                                    onPressed: translating
-                                        ? null
-                                        : () => _translateBlock(block),
-                                    child: translating
-                                        ? const SizedBox(
-                                            width: 16,
-                                            height: 16,
-                                            child: CircularProgressIndicator(
-                                              strokeWidth: 2,
-                                            ),
-                                          )
-                                        : const Text('번역 생성'),
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ],
-                        ),
-                      ),
-                    );
-                  },
-                ),
+                            child: Text(k.word, style: const TextStyle(color: Colors.white)),
+                          ),
+                        );
+                      }).toList(),
+                    ),
         );
       case 'TRANS':
         final translated = summary.blocks
@@ -553,12 +455,9 @@ class _SummaryPageState extends ConsumerState<SummaryPage> {
           icon: Icons.translate,
           iconColor: Colors.green,
           child: translated.isEmpty
-              ? const Center(child: Text('번역된 블록이 없습니다. 블록 편집 패널에서 번역을 생성하세요.'))
+              ? const Center(child: Text('번역된 블록이 없습니다.'))
               : SingleChildScrollView(
-                  child: SelectableText(
-                    translated,
-                    style: const TextStyle(height: 1.5),
-                  ),
+                  child: SelectableText(translated, style: const TextStyle(height: 1.5)),
                 ),
         );
       case 'AI':

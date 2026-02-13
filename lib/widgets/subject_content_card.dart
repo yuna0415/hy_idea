@@ -41,13 +41,25 @@ class SubjectContentCard extends StatelessWidget {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text(title, style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 16)),
-                    Text("$date  |  $sub", style: const TextStyle(color: Colors.grey, fontSize: 12)),
+                    Text(
+                      title,
+                      style: const TextStyle(
+                        fontWeight: FontWeight.bold,
+                        fontSize: 16,
+                      ),
+                    ),
+                    Text(
+                      "$date  |  $sub",
+                      style: const TextStyle(color: Colors.grey, fontSize: 12),
+                    ),
                   ],
                 ),
               ),
               IconButton(
-                icon: Icon(isFiltering ? Icons.arrow_circle_right : Icons.chevron_right, color: isFiltering ? Colors.blue : Colors.grey),
+                icon: Icon(
+                  isFiltering ? Icons.arrow_circle_right : Icons.chevron_right,
+                  color: isFiltering ? Colors.blue : Colors.grey,
+                ),
                 onPressed: onIconTap,
               ),
             ],

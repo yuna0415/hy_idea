@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+﻿import 'package:flutter/material.dart';
 import 'package:out_ai_dea/widgets/summary_side_panel.dart';
 
 class SummaryAiSidebar extends StatelessWidget {
@@ -16,7 +16,7 @@ class SummaryAiSidebar extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return SummarySidePanel(
-      title: 'AI 어시스턴트',
+      title: 'AI ?댁떆?ㅽ꽩??',
       icon: Icons.bolt,
       iconColor: Colors.blue,
       child: Column(
@@ -59,7 +59,7 @@ class SummaryAiSidebar extends StatelessWidget {
             controller: chatController,
             onSubmitted: onSubmitted,
             decoration: InputDecoration(
-              hintText: '질문을 입력하세요...',
+              hintText: '??? ?????...',
               border: OutlineInputBorder(
                 borderRadius: BorderRadius.circular(12),
               ),
