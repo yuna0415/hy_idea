@@ -91,8 +91,10 @@ class PdfFilesNotifier extends StateNotifier<List<PdfFile>> {
 
   Future<void> fetchIfNeeded() async {
     if (_isLoaded) return;
+    final api = _ref.read(apiClientProvider);
+    final fetched = await api.getCourseMaterials(subjectId);
+    state = fetched;
     _isLoaded = true;
-    state = const [];
   }
 
   Future<void> uploadFiles(List<PlatformFile> files) async {

@@ -26,6 +26,14 @@ class _SubjectPageState extends ConsumerState<SubjectPage> {
   bool _generating = false;
 
   @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) async {
+      await ref.read(pdfFilesProvider(widget.subject.id).notifier).fetchIfNeeded();
+    });
+  }
+
+  @override
   Widget build(BuildContext context) {
     final pdfFiles = ref.watch(pdfFilesProvider(widget.subject.id));
     final summaries = ref.watch(summariesProvider(widget.subject.id));
