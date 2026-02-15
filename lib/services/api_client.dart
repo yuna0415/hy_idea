@@ -392,14 +392,25 @@ class ApiClient {
       headers: _headers(),
     );
     final rows = _asListOfMaps(_decode(res));
-    return [
-      for (var i = 0; i < rows.length; i++)
+    final summaries = <Summary>[];
+    for (final row in rows) {
+      final normalized = _normalizeSummaryPayload(row);
+      final id = _normalizedSummaryId(normalized);
+      if (id == null) {
+        print(
+          '[getSummariesByCourse] skip invalid summary id row keys=${row.keys.toList()}',
+        );
+        continue;
+      }
+      summaries.add(
         _summaryFromJson(
-          rows[i],
+          normalized,
           fallbackCourseId: courseId,
-          fallbackSummaryId: 'course-$courseId-summary-$i',
+          fallbackSummaryId: id,
         ),
-    ];
+      );
+    }
+    return summaries;
   }
 
   Future<Summary> getSummaryDetail(String summaryId) async {
@@ -407,7 +418,7 @@ class ApiClient {
       _uri('/summaries/$summaryId'),
       headers: _headers(),
     );
-    final body = _asMap(_decode(res));
+    final body = _normalizeSummaryPayload(_asMap(_decode(res)), summaryId);
     return _summaryFromJson(
       body,
       fallbackCourseId: '${body['course_id'] ?? ''}',
@@ -448,7 +459,7 @@ class ApiClient {
         'material_ids': parsedMaterialIds,
       }),
     );
-    final body = _asMap(_decode(res));
+    final body = _normalizeSummaryPayload(_asMap(_decode(res)));
     return _summaryFromJson(body, fallbackCourseId: courseId);
   }
 
@@ -461,20 +472,10 @@ class ApiClient {
     final body = decoded is Map<String, dynamic>
         ? decoded
         : <String, dynamic>{};
-    final summaryInfo =
-        (body['summary_info'] as Map<String, dynamic>?) ??
-        (body['data'] is Map<String, dynamic>
-            ? (body['data'] as Map<String, dynamic>)
-            : <String, dynamic>{});
-    final merged = <String, dynamic>{
-      ...summaryInfo,
-      'chat_histories': body['chat_histories'] ?? const [],
-      'keywords': body['keywords'] ?? const [],
-      'references': body['references'] ?? const [],
-    };
+    final merged = _normalizeSummaryPayload(body, summaryId);
     return _summaryFromJson(
       merged,
-      fallbackCourseId: '${summaryInfo['course_id'] ?? ''}',
+      fallbackCourseId: '${merged['course_id'] ?? ''}',
     );
   }
 
@@ -587,9 +588,11 @@ class ApiClient {
 
     final rawId =
         '${body['id'] ?? body['summary_id'] ?? fallbackSummaryId ?? ''}'.trim();
-    final summaryId = (rawId.isEmpty || rawId == 'null')
-        ? 'summary-${DateTime.now().microsecondsSinceEpoch}-${body.hashCode}'
-        : rawId;
+    final parsedSummaryId = int.tryParse(rawId);
+    if (parsedSummaryId == null) {
+      throw ApiException(500, 'Invalid summary id: $rawId');
+    }
+    final summaryId = parsedSummaryId.toString();
     final rawTitle = (body['title'] ?? '').toString().trim();
     final normalizedTitle = rawTitle.isEmpty || rawTitle == 'null'
         ? '요약 내용 없음'
@@ -646,5 +649,54 @@ class ApiClient {
           )
           .toList(),
     );
+  }
+
+  Map<String, dynamic> _normalizeSummaryPayload(
+    Map<String, dynamic> payload, [
+    String? fallbackSummaryId,
+  ]) {
+    final data = payload['data'];
+    final root = data is Map<String, dynamic> ? data : payload;
+    final info = root['summary_info'];
+    final summaryInfo = info is Map<String, dynamic>
+        ? info
+        : <String, dynamic>{};
+
+    final normalized = <String, dynamic>{...root, ...summaryInfo};
+    for (final key in const [
+      'materials',
+      'blocks',
+      'chat_histories',
+      'keywords',
+      'references',
+      'material_ids',
+      'course_id',
+      'created_at',
+      'updated_at',
+      'title',
+      'id',
+      'summary_id',
+    ]) {
+      final value = root[key];
+      if (value != null) {
+        normalized[key] = value;
+      }
+    }
+
+    final id = _normalizedSummaryId(normalized);
+    if (id == null && fallbackSummaryId != null) {
+      normalized['id'] = fallbackSummaryId;
+    } else if (id != null) {
+      normalized['id'] = id;
+    }
+    return normalized;
+  }
+
+  String? _normalizedSummaryId(Map<String, dynamic> map) {
+    final raw = (map['id'] ?? map['summary_id'] ?? '').toString().trim();
+    if (raw.isEmpty || raw.toLowerCase() == 'null') return null;
+    final parsed = int.tryParse(raw);
+    if (parsed == null) return null;
+    return parsed.toString();
   }
 }
